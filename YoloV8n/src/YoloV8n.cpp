@@ -16,7 +16,7 @@ using ChannelMap = ChannelMapSpec<2, 1, 0>;
 using YoloV8nProcessor =
     ConvertHWC2CHWAndNormalize<InputImg, Mean, Std, ChannelMap>;
 
-using InputSize = TensorSpec<1280, 720>;
+using InputSize = TensorSpec<1920, 1080>;
 using TargetSize = TensorSpec<640, 640>;
 
 // ---------------------------------------------------------------------------
@@ -85,13 +85,19 @@ void YoloV8nCANN::set_tensor_addresses() {
 
     aclrtMallocHost((void**) &input_buffer, input_size);
     aclrtMalloc(&device_input, input_size, ACL_MEM_MALLOC_HUGE_FIRST);
-    inference->set_tensor_address("images", device_input);
+    bool ret = inference->set_tensor_address("images", device_input);
+    if (!ret) {
+        throw std::runtime_error(fmt::format("set_tensor_address failed: {}", ret));
+    }
 
     output_size = sizeof(float) * OutputRes::total_size();
 
     aclrtMallocHost((void**) &output_buffer, output_size);
     aclrtMalloc(&device_output, output_size, ACL_MEM_MALLOC_HUGE_FIRST);
-    inference->set_tensor_address("output0", device_output);
+    ret = inference->set_tensor_address("/model.22/Concat_3:0:output0", device_output);
+    if (!ret) {
+        throw std::runtime_error(fmt::format("set_tensor_address failed: {}", ret));
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -275,7 +281,9 @@ cv::Mat YoloV8nCANN::visualize(const cv::Mat& input,
 std::vector<YoloDetectResult> YoloV8nCANN::infer(const cv::Mat& input) {
     preprocess(input);
     InputData();
-    inference->infer();
+    if (!inference->infer()) {
+        throw std::runtime_error("Inference failed");
+    }
     OutputData();
     aclrtSynchronizeStream(inference->get_stream());
     return postprocess();

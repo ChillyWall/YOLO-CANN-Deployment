@@ -28,36 +28,12 @@ static std::string runCommand(const std::string& cmd) {
 // ACLModelBuilder
 // ---------------------------------------------------------------------------
 ACLModelBuilder::ACLModelBuilder(ACLLogger& logger, int32_t deviceId)
-    : m_logger(logger), m_deviceId(deviceId), m_initialized(false) {
-    aclError ret = aclInit(nullptr);
-    if (ret != ACL_SUCCESS) {
-        m_logger.log("aclInit failed: " + std::to_string(ret));
-        return;
-    }
-    ret = aclrtSetDevice(m_deviceId);
-    if (ret != ACL_SUCCESS) {
-        m_logger.log("aclrtSetDevice(" + std::to_string(m_deviceId) +
-                     ") failed: " + std::to_string(ret));
-        aclFinalize();
-        return;
-    }
-    m_initialized = true;
-    m_logger.log("ACL initialized, device " + std::to_string(m_deviceId));
-}
+    : m_logger(logger), m_deviceId(deviceId) {}
 
-ACLModelBuilder::~ACLModelBuilder() {
-    if (m_initialized) {
-        aclrtResetDevice(m_deviceId);
-        aclFinalize();
-    }
-}
+ACLModelBuilder::~ACLModelBuilder() = default;
 
 ACLModel ACLModelBuilder::loadFromOM(const std::string& omPath) {
     ACLModel model;
-    if (!m_initialized) {
-        m_logger.log("loadFromOM: ACL not initialized");
-        return model;
-    }
 
     std::ifstream file(omPath, std::ios::binary);
     if (!file.good()) {
@@ -90,10 +66,6 @@ ACLModel ACLModelBuilder::loadFromOM(const std::string& omPath) {
 ACLModel ACLModelBuilder::buildFromONNX(const std::string& onnxPath,
                                          const std::string& omPath,
                                          ACLBuildConfigFun configFun) {
-    if (!m_initialized) {
-        m_logger.log("buildFromONNX: ACL not initialized");
-        return {};
-    }
 
     // atc --output takes a prefix; it produces <prefix>.om
     std::string atcOutputPrefix = omPath;

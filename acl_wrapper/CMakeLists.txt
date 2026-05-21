@@ -10,3 +10,7 @@ target_link_libraries(
     acl_wrapper
     PUBLIC ascendcl fmt::fmt ${OpenCV_LIBS}
 )
+
+include(GNUInstallDirs)
+
+install(TARGETS acl_wrapper)

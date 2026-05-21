@@ -15,7 +15,7 @@ using ACLBuildConfigFun = std::function<void(std::string& atcArgs)>;
 
 // ---------------------------------------------------------------------------
 // ACLModelBuilder
-//   Initialises the ACL runtime on construction.
+//   Pure model builder — caller must initialise ACL runtime first.
 //   Mirrors TRTModelBuilder:
 //     loadFromOM     ↔  loadFromPlan
 //     buildFromONNX  ↔  buildFromOnnx   (calls atc CLI, then loads .om)
@@ -42,5 +42,4 @@ public:
 private:
     ACLLogger& m_logger;
     int32_t m_deviceId;
-    bool m_initialized;
 };

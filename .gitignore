@@ -3,3 +3,4 @@ models/
 compile_commands.json
 CMakePresets.json
 .cache/
+target/
