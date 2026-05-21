@@ -260,17 +260,58 @@ cv::Mat YoloV8nCANN::visualize(const cv::Mat& input,
         const auto& label = labels[res.class_id];
         std::string label_text = label + " " + cv::format("%.3f", score);
 
-        int base_line;
-        cv::Size label_size = cv::getTextSize(
-            label_text, cv::FONT_HERSHEY_SIMPLEX, 0.6, 1, &base_line);
+        // --- improved label box rendering (padding + clamp + better contrast) ---
+        constexpr int thickness = 2;
+        constexpr int fontFace = cv::FONT_HERSHEY_SIMPLEX;
+        constexpr double fontScale = 0.6;
+        constexpr int textThickness = 1;
+        constexpr int padX = 4;
+        constexpr int padY = 3;
+
+        int baseLine = 0;
+        cv::Size textSize = cv::getTextSize(label_text, fontFace, fontScale,
+                                            textThickness, &baseLine);
+
+        // bbox
         cv::rectangle(image, res.box.tl(), res.box.br(),
-                      cv::Scalar(251, 81, 163), 2, cv::LINE_AA);
-        cv::rectangle(image,
-                      cv::Point(res.box.x, res.box.y - label_size.height),
-                      cv::Point(res.box.x + label_size.width, res.box.y),
-                      cv::Scalar(125, 40, 81), -1);
-        cv::putText(image, label_text, res.box.tl(), cv::FONT_HERSHEY_SIMPLEX,
-                    0.6, cv::Scalar(253, 168, 208), 1);
+                      cv::Scalar(251, 81, 163), thickness, cv::LINE_AA);
+
+        // place label above the box if possible, otherwise inside the box
+        int x = std::clamp(res.box.x, 0, image.cols - 1);
+        int yTop = res.box.y - (textSize.height + baseLine + 2 * padY);
+        bool drawAbove = (yTop >= 0);
+
+        int y = drawAbove ? yTop : std::clamp(res.box.y, 0, image.rows - 1);
+
+        // background rectangle (clamped to image)
+        int bgW = textSize.width + 2 * padX;
+        int bgH = textSize.height + baseLine + 2 * padY;
+        int x2 = std::min(x + bgW, image.cols);
+        int y2 = std::min(y + bgH, image.rows);
+        cv::Rect bgRect(cv::Point(x, y), cv::Point(x2, y2));
+
+        // if we're too close to the right/bottom edge, shift left/up
+        if (bgRect.width < bgW) {
+            int newX = std::max(0, x - (bgW - bgRect.width));
+            x = newX;
+        }
+        if (bgRect.height < bgH) {
+            int newY = std::max(0, y - (bgH - bgRect.height));
+            y = newY;
+        }
+        x2 = std::min(x + bgW, image.cols);
+        y2 = std::min(y + bgH, image.rows);
+        bgRect = cv::Rect(cv::Point(x, y), cv::Point(x2, y2));
+
+        // background + text
+        const cv::Scalar bgColor(125, 40, 81);
+        const cv::Scalar textColor(253, 245, 250); // brighter for contrast
+        cv::rectangle(image, bgRect, bgColor, cv::FILLED, cv::LINE_AA);
+
+        // Text baseline point
+        cv::Point textOrg(x + padX, y + padY + textSize.height);
+        cv::putText(image, label_text, textOrg, fontFace, fontScale,
+                    textColor, textThickness, cv::LINE_AA);
     }
     return image;
 }
