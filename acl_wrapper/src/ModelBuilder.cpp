@@ -78,7 +78,7 @@ ACLModel ACLModelBuilder::buildFromONNX(const std::string& onnxPath,
         "--model=" + onnxPath +
         " --output=" + atcOutputPrefix +
         " --framework=5" +     // 5 = ONNX
-        " --soc_version=Ascend310P3";
+        " --soc_version=Ascend310B4";
 
     if (configFun) {
         configFun(atcArgs);

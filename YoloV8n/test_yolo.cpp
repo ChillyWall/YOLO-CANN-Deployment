@@ -31,9 +31,9 @@ int main() {
 
     auto res = yolo.infer(frame);
     cv::Mat res_img = yolo.visualize(frame, res);
-    cv::imwrite("result.png", res_img);
+    cv::imwrite(fs::path(PACKAGE_ROOT_DIR) / "images" / "result.png", res_img);
 
-    std::cout << fmt::format("Result saved to result.jpg ({} detections)",
+    std::cout << fmt::format("Result saved to result.png ({} detections)",
                              res.size())
               << std::endl;
 
