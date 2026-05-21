@@ -1,4 +1,3 @@
-#include <acl/acl.h>
 #include <fmt/format.h>
 #include <iostream>
 #include <memory>
@@ -27,19 +26,7 @@ YoloV8nCANN::YoloV8nCANN(std::string onnx_path, std::string om_path,
     : onnx_path(onnx_path),
       om_path(om_path),
       input_buffer(nullptr),
-      output_buffer(nullptr),
-      device_input(nullptr),
-      device_output(nullptr) {
-    aclError ret = aclInit(nullptr);
-    if (ret != ACL_SUCCESS) {
-        throw std::runtime_error(fmt::format("aclInit failed: {}", ret));
-    }
-    ret = aclrtSetDevice(0);
-    if (ret != ACL_SUCCESS) {
-        aclFinalize();
-        throw std::runtime_error(fmt::format("aclrtSetDevice failed: {}", ret));
-    }
-
+      output_buffer(nullptr) {
     ACLModelBuilder builder(logger);
     if (always_rebuild || !(model = builder.loadFromOM(om_path)).valid()) {
         model = builder.buildFromONNX(onnx_path, om_path);
@@ -59,22 +46,10 @@ YoloV8nCANN::YoloV8nCANN(std::string onnx_path, std::string om_path,
 
 YoloV8nCANN::~YoloV8nCANN() noexcept {
     inference.reset();
-    if (model.id != 0) {
-        if (model.desc) {
-            aclmdlDestroyDesc(model.desc);
-        }
-        aclmdlUnload(model.id);
-    }
-    if (input_buffer)
-        aclrtFreeHost(input_buffer);
-    if (output_buffer)
-        aclrtFreeHost(output_buffer);
-    if (device_input)
-        aclrtFree(device_input);
-    if (device_output)
-        aclrtFree(device_output);
-    aclrtResetDevice(0);
-    aclFinalize();
+    model.acliteModel.reset();
+    model.resource.reset();
+    free(input_buffer);
+    free(output_buffer);
 }
 
 // ---------------------------------------------------------------------------
@@ -82,21 +57,20 @@ YoloV8nCANN::~YoloV8nCANN() noexcept {
 // ---------------------------------------------------------------------------
 void YoloV8nCANN::set_tensor_addresses() {
     input_size = sizeof(float) * InputImg::total_size();
-
-    aclrtMallocHost((void**) &input_buffer, input_size);
-    aclrtMalloc(&device_input, input_size, ACL_MEM_MALLOC_HUGE_FIRST);
-    bool ret = inference->set_tensor_address("images", device_input);
+    input_buffer = static_cast<float*>(malloc(input_size));
+    bool ret = inference->set_tensor_address("images", input_buffer);
     if (!ret) {
-        throw std::runtime_error(fmt::format("set_tensor_address failed: {}", ret));
+        throw std::runtime_error(
+            fmt::format("set_tensor_address failed for input"));
     }
 
     output_size = sizeof(float) * OutputRes::total_size();
-
-    aclrtMallocHost((void**) &output_buffer, output_size);
-    aclrtMalloc(&device_output, output_size, ACL_MEM_MALLOC_HUGE_FIRST);
-    ret = inference->set_tensor_address("/model.22/Concat_3:0:output0", device_output);
+    output_buffer = static_cast<float*>(malloc(output_size));
+    ret = inference->set_tensor_address(
+        "/model.22/Concat_3:0:output0", output_buffer);
     if (!ret) {
-        throw std::runtime_error(fmt::format("set_tensor_address failed: {}", ret));
+        throw std::runtime_error(
+            fmt::format("set_tensor_address failed for output"));
     }
 }
 
@@ -129,19 +103,6 @@ void YoloV8nCANN::read_labels(const std::string& labels_path) {
 void YoloV8nCANN::preprocess(const cv::Mat& input) {
     cv::Mat resized = LetterBox<InputSize, TargetSize>::process(input);
     YoloV8nProcessor::process(resized, input_buffer);
-}
-
-// ---------------------------------------------------------------------------
-// Data transfer helpers
-// ---------------------------------------------------------------------------
-void YoloV8nCANN::InputData() {
-    aclrtMemcpyAsync(device_input, input_size, input_buffer, input_size,
-                     ACL_MEMCPY_HOST_TO_DEVICE, inference->get_stream());
-}
-
-void YoloV8nCANN::OutputData() {
-    aclrtMemcpyAsync(output_buffer, output_size, device_output, output_size,
-                     ACL_MEMCPY_DEVICE_TO_HOST, inference->get_stream());
 }
 
 // ---------------------------------------------------------------------------
@@ -321,11 +282,8 @@ cv::Mat YoloV8nCANN::visualize(const cv::Mat& input,
 // ---------------------------------------------------------------------------
 std::vector<YoloDetectResult> YoloV8nCANN::infer(const cv::Mat& input) {
     preprocess(input);
-    InputData();
     if (!inference->infer()) {
         throw std::runtime_error("Inference failed");
     }
-    OutputData();
-    aclrtSynchronizeStream(inference->get_stream());
     return postprocess();
 }

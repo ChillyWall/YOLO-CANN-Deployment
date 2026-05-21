@@ -3,37 +3,8 @@
 #include <concepts>
 #include <memory>
 
-#include <acl/acl.h>
-
-// ---------------------------------------------------------------------------
-// RAII deleter for ACL objects (aclDataBuffer*, aclmdlDesc*, aclmdlDataset*,
-// aclTensorDesc*, aclmdlAIPP*)
-// ---------------------------------------------------------------------------
-struct ACLDeleter {
-    template <typename T>
-    void operator()(T* obj) const {
-        if (obj) {
-            if constexpr (std::is_same_v<T, aclDataBuffer>) {
-                aclDestroyDataBuffer(obj);
-            } else if constexpr (std::is_same_v<T, aclmdlDesc>) {
-                aclmdlDestroyDesc(obj);
-            } else if constexpr (std::is_same_v<T, aclmdlDataset>) {
-                aclmdlDestroyDataset(obj);
-            } else if constexpr (std::is_same_v<T, aclTensorDesc>) {
-                aclDestroyTensorDesc(obj);
-            } else if constexpr (std::is_same_v<T, aclmdlAIPP>) {
-                aclmdlDestroyAIPP(obj);
-            } else {
-                // fallback: assume the object has no special destroyer
-                static_assert(sizeof(T) == 0,
-                              "ACLDeleter: unsupported type");
-            }
-        }
-    }
-};
-
-template <typename T>
-using ACLPtr = std::unique_ptr<T, ACLDeleter>;
+#include "acllite/AclLiteModel.h"
+#include "acllite/AclLiteResource.h"
 
 // ---------------------------------------------------------------------------
 // Compile-time tensor / array specs (shared with trt_wrapper)
@@ -98,12 +69,11 @@ struct ChannelMapSpec {
 using KeepChannelMap = ChannelMapSpec<0, 1, 2>;
 
 // ---------------------------------------------------------------------------
-// ACLModel — lightweight handle for a loaded model
+// ACLModel — lightweight handle for a loaded model, backed by acllite
 // ---------------------------------------------------------------------------
 struct ACLModel {
-    uint32_t id = 0;
-    aclmdlDesc* desc =
-        nullptr;  // non-owning pointer (managed by ACL internally)
+    std::shared_ptr<AclLiteModel> acliteModel;
+    std::shared_ptr<AclLiteResource> resource;
 
-    bool valid() const { return id != 0 && desc != nullptr; }
+    bool valid() const { return acliteModel != nullptr; }
 };

@@ -4,7 +4,8 @@
 #include <memory>
 #include <string>
 
-#include <acl/acl.h>
+#include "acllite/AclLiteModel.h"
+#include "acllite/AclLiteResource.h"
 
 #include "acl_wrapper/ModelBuilder.h"
 
@@ -33,34 +34,33 @@ ACLModelBuilder::ACLModelBuilder(ACLLogger& logger, int32_t deviceId)
 ACLModelBuilder::~ACLModelBuilder() = default;
 
 ACLModel ACLModelBuilder::loadFromOM(const std::string& omPath) {
-    ACLModel model;
+    if (!m_initialized) {
+        m_resource = std::make_shared<AclLiteResource>(m_deviceId, "", true);
+        AclLiteError ret = m_resource->Init();
+        if (ret != ACLLITE_OK) {
+            m_logger.log("loadFromOM: ACL init failed, error: " +
+                         std::to_string(ret));
+            return ACLModel();
+        }
+        m_initialized = true;
+    }
 
     std::ifstream file(omPath, std::ios::binary);
     if (!file.good()) {
         m_logger.log("loadFromOM: file not found: " + omPath);
-        return model;
+        return ACLModel();
     }
 
-    aclError ret = aclmdlLoadFromFile(omPath.c_str(), &model.id);
-    if (ret != ACL_SUCCESS) {
-        m_logger.log("aclmdlLoadFromFile failed for " + omPath +
+    auto acliteModel = std::make_shared<AclLiteModel>(omPath);
+    AclLiteError ret = acliteModel->Init();
+    if (ret != ACLLITE_OK) {
+        m_logger.log("AclLiteModel::Init failed for " + omPath +
                      " error: " + std::to_string(ret));
-        return model;
-    }
-
-    model.desc = aclmdlCreateDesc();
-    ret = aclmdlGetDesc(model.desc, model.id);
-    if (ret != ACL_SUCCESS) {
-        m_logger.log("aclmdlGetDesc failed: " + std::to_string(ret));
-        aclmdlUnload(model.id);
-        aclmdlDestroyDesc(model.desc);
-        model.id = 0;
-        model.desc = nullptr;
-        return model;
+        return ACLModel();
     }
 
     m_logger.log("Model loaded from " + omPath);
-    return model;
+    return {acliteModel, m_resource};
 }
 
 ACLModel ACLModelBuilder::buildFromONNX(const std::string& onnxPath,
@@ -101,12 +101,9 @@ ACLModel ACLModelBuilder::buildFromONNX(const std::string& onnxPath,
 }
 
 void ACLModelBuilder::unload(ACLModel& model) {
-    if (model.desc) {
-        aclmdlDestroyDesc(model.desc);
-        model.desc = nullptr;
+    if (model.acliteModel) {
+        model.acliteModel->DestroyResource();
+        model.acliteModel.reset();
     }
-    if (model.id != 0) {
-        aclmdlUnload(model.id);
-        model.id = 0;
-    }
+    model.resource.reset();
 }

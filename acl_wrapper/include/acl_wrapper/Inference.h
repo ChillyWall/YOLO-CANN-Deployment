@@ -1,8 +1,10 @@
 #pragma once
 
 #include <functional>
+#include <vector>
+#include <string>
 
-#include <acl/acl.h>
+#include "acllite/AclLiteType.h"
 
 #include "acl_wrapper/common.h"
 
@@ -15,7 +17,7 @@ using ACLInferConfigFun =
 
 // ---------------------------------------------------------------------------
 // ACLInference
-//   Wraps model execution – owns the stream, input/output datasets.
+//   Wraps model execution — backed by AclLiteModel.
 //   Mirrors TRTInference:
 //     set_tensor_address  ↔  set_tensor_address
 //     infer               ↔  infer
@@ -33,28 +35,24 @@ public:
     ACLInference(ACLInference&&) noexcept = delete;
     ACLInference& operator=(ACLInference&&) noexcept = delete;
 
-    /// Register a device pointer for a named input or output tensor.
-    /// The size is queried automatically from the model descriptor.
+    /// Register a host pointer for a named input or output tensor.
     /// Must be called for every tensor before prepare() or the first infer().
     bool set_tensor_address(const char* name, void* devPtr);
 
-    /// Build the ACL datasets from the registered tensor addresses.
-    /// Called automatically on first infer() if not called explicitly.
+    /// No-op in acllite backend (kept for API compatibility).
     bool prepare();
 
-    aclrtStream get_stream() const { return stream; }
-    uint32_t get_model_id() const { return model.id; }
+    void* get_stream() const { return nullptr; }
+    uint32_t get_model_id() const { return 0; }
 
-    /// Enqueue an asynchronous inference on the stream.
-    /// The config callback receives (modelId, inputDataset) for
-    /// setting dynamic dimensions before execution.
+    /// Execute inference synchronously via AclLiteModel.
+    /// Handles H2D copy, model execution, and D2H copy internally.
     bool infer(ACLInferConfigFun configFun = nullptr);
 
 private:
-    ACLModel model;       // model id + desc (borrowed from builder)
-    aclrtStream stream;   // owned
+    ACLModel model;
 
-    // per-tensor bookkeeping (name → device ptr)
+    // per-tensor bookkeeping (name → host ptr)
     struct TensorBinding {
         std::string name;
         void* devPtr = nullptr;
@@ -63,9 +61,5 @@ private:
     };
     std::vector<TensorBinding> bindings;
 
-    // ACL datasets (built once in prepare())
-    ACLPtr<aclmdlDataset> inputDataset;
-    ACLPtr<aclmdlDataset> outputDataset;
-
     bool prepared = false;
-}; 
+};

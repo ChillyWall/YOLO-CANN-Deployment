@@ -3,7 +3,7 @@
 #include <functional>
 #include <string>
 
-#include <acl/acl.h>
+#include "acllite/AclLiteResource.h"
 
 #include "acl_wrapper/common.h"
 #include "acl_wrapper/logger.h"
@@ -15,7 +15,7 @@ using ACLBuildConfigFun = std::function<void(std::string& atcArgs)>;
 
 // ---------------------------------------------------------------------------
 // ACLModelBuilder
-//   Pure model builder — caller must initialise ACL runtime first.
+//   Pure model builder — manages ACL resource lifecycle.
 //   Mirrors TRTModelBuilder:
 //     loadFromOM     ↔  loadFromPlan
 //     buildFromONNX  ↔  buildFromOnnx   (calls atc CLI, then loads .om)
@@ -42,4 +42,6 @@ public:
 private:
     ACLLogger& m_logger;
     int32_t m_deviceId;
+    std::shared_ptr<AclLiteResource> m_resource;
+    bool m_initialized = false;
 };

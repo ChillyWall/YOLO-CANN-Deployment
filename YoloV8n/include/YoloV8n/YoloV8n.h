@@ -36,9 +36,6 @@ private:
     size_t input_size;
     size_t output_size;
 
-    void* device_input;
-    void* device_output;
-
     std::vector<std::string> labels;
 
     void read_labels(const std::string& file_path);
@@ -49,6 +46,4 @@ private:
                    float iou_threshold = 0.45f);
     void apply_deletterbox(std::vector<YoloDetectResult>& results);
     std::vector<YoloDetectResult> postprocess();
-    void InputData();
-    void OutputData();
 };
