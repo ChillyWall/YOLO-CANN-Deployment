@@ -24,7 +24,13 @@ YoloV8nCANN::YoloV8nCANN(std::string onnx_path, std::string om_path,
 
     inference = std::make_unique<ACLInference>(std::move(model));
 
-    set_tensor_addresses();
+    input_size = sizeof(float) * InputImg::total_size();
+    input_buffer = static_cast<float*>(malloc(input_size));
+
+    output_size = sizeof(float) * OutputRes::total_size();
+    output_buffer = static_cast<float*>(malloc(output_size));
+
+    inference->allocateInput(input_size);
 
     read_labels(std::string(PACKAGE_ROOT_DIR) + "/config/labels.yml");
 
@@ -37,28 +43,6 @@ YoloV8nCANN::YoloV8nCANN(std::string onnx_path, std::string om_path,
 YoloV8nCANN::~YoloV8nCANN() noexcept {
     free(input_buffer);
     free(output_buffer);
-}
-
-// ---------------------------------------------------------------------------
-// Tensor address binding
-// ---------------------------------------------------------------------------
-void YoloV8nCANN::set_tensor_addresses() {
-    input_size = sizeof(float) * InputImg::total_size();
-    input_buffer = static_cast<float*>(malloc(input_size));
-    bool ret = inference->set_tensor_address("images", input_buffer);
-    if (!ret) {
-        throw std::runtime_error(
-            fmt::format("set_tensor_address failed for input"));
-    }
-
-    output_size = sizeof(float) * OutputRes::total_size();
-    output_buffer = static_cast<float*>(malloc(output_size));
-    ret = inference->set_tensor_address(
-        "/model.22/Concat_3:0:output0", output_buffer);
-    if (!ret) {
-        throw std::runtime_error(
-            fmt::format("set_tensor_address failed for output"));
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -181,7 +165,8 @@ cv::Mat YoloV8nCANN::visualize(const cv::Mat& input,
         const auto& label = labels[res.class_id];
         std::string label_text = label + " " + cv::format("%.3f", score);
 
-        // --- improved label box rendering (padding + clamp + better contrast) ---
+        // --- improved label box rendering (padding + clamp + better contrast)
+        // ---
         constexpr int thickness = 2;
         constexpr int fontFace = cv::FONT_HERSHEY_SIMPLEX;
         constexpr double fontScale = 0.6;
@@ -226,14 +211,14 @@ cv::Mat YoloV8nCANN::visualize(const cv::Mat& input,
 
         // background + text
         const cv::Scalar bgColor(125, 40, 81);
-        const cv::Scalar textColor(253, 245, 250); // brighter for contrast
+        const cv::Scalar textColor(253, 245, 250);  // brighter for contrast
         cv::rectangle(image, bgRect, bgColor, cv::FILLED, cv::LINE_AA);
 
         // Text baseline point
         cv::Point textOrg(x + padX, y + padY + textSize.height);
-        cv::putText(image, label_text, textOrg, fontFace, fontScale,
-                    textColor, textThickness, cv::LINE_AA);
+        cv::putText(image, label_text, textOrg, fontFace, fontScale, textColor,
+                    textThickness, cv::LINE_AA);
     }
     return image;
 }
-}
+}  // namespace yolo

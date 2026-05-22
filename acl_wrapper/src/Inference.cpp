@@ -7,83 +7,51 @@
 
 #include "acl_wrapper/Inference.h"
 
-// ---------------------------------------------------------------------------
-// ACLInference
-// ---------------------------------------------------------------------------
-ACLInference::ACLInference(ACLModel&& m) : model(std::move(m)) {
-    if (!model.valid()) {
+ACLInference::ACLInference(ACLModel&& m) : model_(std::move(m)) {
+    if (!model_.valid()) {
         throw std::runtime_error("ACLInference: invalid model");
     }
 }
 
-ACLInference::~ACLInference() = default;
-
-bool ACLInference::set_tensor_address(const char* name, void* devPtr, size_t size) {
-    // convention: first binding is the model input, subsequent are outputs
-    bool isInput = bindings.empty();
-    bindings.push_back({name, devPtr, size, isInput});
-    return true;
+ACLInference::~ACLInference() {
+    if (npuInput_) {
+        aclrtFree(npuInput_);
+    }
 }
 
-bool ACLInference::infer(ACLInferConfigFun configFun) {
-    // Find input binding (first registered)
-    void* hostInputPtr = nullptr;
-    size_t inputSize = 0;
-
-    for (const auto& b : bindings) {
-        if (b.isInput) {
-            hostInputPtr = b.devPtr;
-            inputSize = b.size;
-            break;
-        }
+void ACLInference::allocateInput(size_t size) {
+    inputSize_ = size;
+    aclError ret = aclrtMalloc(&npuInput_, size, ACL_MEM_MALLOC_NORMAL_ONLY);
+    if (ret != ACL_SUCCESS) {
+        throw std::runtime_error("ACLInference: aclrtMalloc failed");
     }
+}
 
-    if (!hostInputPtr || inputSize == 0) {
-        return false;
-    }
+bool ACLInference::infer(const void* hostInput, size_t inputSize,
+                          void* hostOutput, size_t outputSize) {
+    uint32_t size = static_cast<uint32_t>(inputSize);
 
-    // Allocate host-accessible memory and copy data.
-    // On ACL_DEVICE, host and device share physical memory so this works.
-    void* deviceInput = nullptr;
-    aclError aclRet = aclrtMallocHost(&deviceInput, inputSize);
+    aclError aclRet = aclrtMemcpy(npuInput_, size, hostInput, size,
+                                   ACL_MEMCPY_HOST_TO_DEVICE);
     if (aclRet != ACL_SUCCESS) {
         return false;
     }
-    std::memcpy(deviceInput, hostInputPtr, inputSize);
 
-    // Create model input from device memory
-    AclLiteError ret = model.acliteModel->CreateInput(
-        deviceInput, static_cast<uint32_t>(inputSize));
-    if (ret != ACLLITE_OK) {
-        aclrtFreeHost(deviceInput);
-        return false;
-    }
+    model_.acliteModel->CreateInput(npuInput_, size);
 
-    // Execute inference (outputs are copied to host by acllite internally)
     std::vector<InferenceOutput> outputs;
-    ret = model.acliteModel->Execute(outputs);
+    AclLiteError ret = model_.acliteModel->Execute(outputs);
+
+    model_.acliteModel->DestroyInput();
+
     if (ret != ACLLITE_OK) {
-        model.acliteModel->DestroyInput();
-        aclrtFreeHost(deviceInput);
         return false;
     }
 
-    // Clean up input dataset and device memory
-    model.acliteModel->DestroyInput();
-    aclrtFreeHost(deviceInput);
-
-    // Copy each output to the corresponding registered output pointer
-    size_t outputIdx = 0;
-    for (const auto& b : bindings) {
-        if (b.isInput)
-            continue;
-        if (outputIdx >= outputs.size())
-            break;
-        size_t outSize = static_cast<size_t>(outputs[outputIdx].size);
-        if (outSize > 0 && b.devPtr) {
-            std::memcpy(b.devPtr, outputs[outputIdx].data.get(), outSize);
-        }
-        ++outputIdx;
+    if (!outputs.empty() && outputs[0].size > 0 && hostOutput) {
+        size_t copySize =
+            std::min(static_cast<size_t>(outputs[0].size), outputSize);
+        std::memcpy(hostOutput, outputs[0].data.get(), copySize);
     }
 
     return true;

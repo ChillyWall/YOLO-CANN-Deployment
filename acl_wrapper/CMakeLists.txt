@@ -1,7 +1,7 @@
 set(ASCEND_INCLUDE_DIR ${ASCEND_CANN_PACKAGE_PATH}/include)
 set(ASCEND_LIB_DIR ${ASCEND_CANN_PACKAGE_PATH}/lib64 ${ASCEND_CANN_PACKAGE_PATH}/lib64/plugin)
-set(ACLLITE_INCLUDE_DIR ${ASCEND_CANN_PACKAGE_PATH}/aarch64-linux/thirdpart/include)
-set(ACLLITE_LIB_DIR ${ASCEND_CANN_PACKAGE_PATH}/aarch64-linux/thirdpart/lib)
+set(ACLLITE_INCLUDE_DIR ${THIRDPART_PATH}/include)
+set(ACLLITE_LIB_DIR ${THIRDPART_PATH}/lib)
 find_package(fmt REQUIRED)
 find_package(OpenCV REQUIRED)
 
@@ -11,7 +11,7 @@ target_link_directories(acl_wrapper PUBLIC ${ASCEND_LIB_DIR} ${ACLLITE_LIB_DIR})
 target_compile_definitions(acl_wrapper PUBLIC ENABLE_DVPP_INTERFACE)
 target_link_libraries(
     acl_wrapper
-    PUBLIC acllite fmt::fmt ${OpenCV_LIBS}
+    PUBLIC acllite ascendcl fmt::fmt ${OpenCV_LIBS}
 )
 
 include(GNUInstallDirs)

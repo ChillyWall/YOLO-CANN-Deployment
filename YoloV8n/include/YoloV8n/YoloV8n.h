@@ -34,7 +34,8 @@ public:
     template <typename InputImageSize>
     std::vector<YoloDetectResult> infer(const cv::Mat& input) {
         preprocess<InputImageSize>(input);
-        if (!inference->infer()) {
+        if (!inference->infer(input_buffer, input_size,
+                              output_buffer, output_size)) {
             throw std::runtime_error("Inference failed");
         }
         return postprocess<InputImageSize>();
@@ -58,7 +59,6 @@ private:
     std::vector<std::string> labels;
 
     void read_labels(const std::string& file_path);
-    void set_tensor_addresses();
 
     template <TensorSpecType InputImageSize>
     void preprocess(const cv::Mat& input) {
