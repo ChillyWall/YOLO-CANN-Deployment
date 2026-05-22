@@ -9,7 +9,7 @@ target_compile_definitions(
 )
 
 add_executable(test_yolo test_yolo.cpp)
-target_link_libraries(test_yolo PUBLIC yolov8n)
+target_link_libraries(test_yolo PUBLIC yolov8n camera)
 target_compile_definitions(
     test_yolo
     PRIVATE

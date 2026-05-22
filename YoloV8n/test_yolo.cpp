@@ -1,11 +1,14 @@
-#include <fmt/format.h>
 #include <filesystem>
 
 #include <opencv2/opencv.hpp>
+#include <fmt/format.h>
 
 #include <YoloV8n/YoloV8n.h>
+#include <camera.h>
 
-namespace fs = std::filesystem;
+namespace fs = std::filesystem;\
+
+using namespace yolo;
 
 int main() {
     cv::FileStorage config(fs::path(PACKAGE_ROOT_DIR) / "config/config.yml",
@@ -21,21 +24,26 @@ int main() {
     ACLLogger logger;
     YoloV8nCANN yolo(onnxModelPath, omPath, logger, alwaysRebuild);
 
-    std::string imagePath =
-        fs::path(PACKAGE_ROOT_DIR) / "images" / "image.png";
-    cv::Mat frame = cv::imread(imagePath);
-    if (frame.empty()) {
-        throw std::runtime_error(
-            fmt::format("Failed to load image: {}", imagePath));
-    }
-
-    auto res = yolo.infer(frame);
-    cv::Mat res_img = yolo.visualize(frame, res);
-    cv::imwrite(fs::path(PACKAGE_ROOT_DIR) / "images" / "result.png", res_img);
-
-    std::cout << fmt::format("Result saved to result.png ({} detections)",
-                             res.size())
+    Camera cam;
+    
+    std::cout << fmt::format("Camera initialized with ID: {}", cam.get_camera_id())
               << std::endl;
+
+    for (;;) {
+        cv::Mat frame = cam.read_frame();
+        if (frame.empty()) {
+            std::cerr << "Failed to read frame from camera." << std::endl;
+            break;
+        }
+        std::vector<YoloDetectResult> results = yolo.infer<TensorSpec<1280, 720>>(frame);
+
+        cv::Mat visualized = yolo.visualize(frame, results);
+
+        cv::imshow("YOLOv8n Detection Result", visualized);
+        if (cv::waitKey(1) == 27) { // Exit on 'ESC' key
+            break;
+        }
+    }
 
     return 0;
 }

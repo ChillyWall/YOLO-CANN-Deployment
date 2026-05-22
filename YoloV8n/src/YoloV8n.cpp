@@ -5,18 +5,7 @@
 #include "acl_wrapper/ModelBuilder.h"
 
 #include "YoloV8n/YoloV8n.h"
-
-using InputImg = TensorSpec<640, 640, 3>;
-using OutputRes = TensorSpec<84, 8400>;
-using Mean = FloatArraySpec<0.f, 0.f, 0.f>;
-using Std = FloatArraySpec<1.f, 1.f, 1.f>;
-using ChannelMap = ChannelMapSpec<2, 1, 0>;
-
-using YoloV8nProcessor =
-    ConvertHWC2CHWAndNormalize<InputImg, Mean, Std, ChannelMap>;
-
-using InputSize = TensorSpec<1920, 1080>;
-using TargetSize = TensorSpec<640, 640>;
+namespace yolo {
 
 // ---------------------------------------------------------------------------
 // Constructor / Destructor
@@ -95,14 +84,6 @@ void YoloV8nCANN::read_labels(const std::string& labels_path) {
         throw std::runtime_error(
             fmt::format("Invalid format in labels file: {}", labels_path));
     }
-}
-
-// ---------------------------------------------------------------------------
-// Preprocessing
-// ---------------------------------------------------------------------------
-void YoloV8nCANN::preprocess(const cv::Mat& input) {
-    cv::Mat resized = LetterBox<InputSize, TargetSize>::process(input);
-    YoloV8nProcessor::process(resized, input_buffer);
 }
 
 // ---------------------------------------------------------------------------
@@ -192,25 +173,6 @@ void YoloV8nCANN::apply_nms(std::vector<YoloDetectResult>& candidates,
 }
 
 // ---------------------------------------------------------------------------
-// DeLetterBox — map detections back to original image coordinates
-// ---------------------------------------------------------------------------
-void YoloV8nCANN::apply_deletterbox(std::vector<YoloDetectResult>& results) {
-    for (auto& res : results) {
-        res.box = DeLetterBox<InputSize, TargetSize>::process(res.box);
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Postprocessing pipeline
-// ---------------------------------------------------------------------------
-std::vector<YoloDetectResult> YoloV8nCANN::postprocess() {
-    auto results = decode_output();
-    apply_nms(results, 0.45f);
-    apply_deletterbox(results);
-    return results;
-}
-
-// ---------------------------------------------------------------------------
 // Visualisation
 // ---------------------------------------------------------------------------
 cv::Mat YoloV8nCANN::visualize(const cv::Mat& input,
@@ -276,14 +238,4 @@ cv::Mat YoloV8nCANN::visualize(const cv::Mat& input,
     }
     return image;
 }
-
-// ---------------------------------------------------------------------------
-// Main inference entry point
-// ---------------------------------------------------------------------------
-std::vector<YoloDetectResult> YoloV8nCANN::infer(const cv::Mat& input) {
-    preprocess(input);
-    if (!inference->infer()) {
-        throw std::runtime_error("Inference failed");
-    }
-    return postprocess();
 }
