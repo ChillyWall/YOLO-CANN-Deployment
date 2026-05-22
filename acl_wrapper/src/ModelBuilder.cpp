@@ -34,15 +34,12 @@ ACLModelBuilder::ACLModelBuilder(ACLLogger& logger, int32_t deviceId)
 ACLModelBuilder::~ACLModelBuilder() = default;
 
 ACLModel ACLModelBuilder::loadFromOM(const std::string& omPath) {
-    if (!m_initialized) {
-        m_resource = std::make_shared<AclLiteResource>(m_deviceId, "", true);
-        AclLiteError ret = m_resource->Init();
-        if (ret != ACLLITE_OK) {
-            m_logger.log("loadFromOM: ACL init failed, error: " +
-                         std::to_string(ret));
-            return ACLModel();
-        }
-        m_initialized = true;
+    auto resource = std::make_unique<AclLiteResource>(m_deviceId, "", true);
+    AclLiteError ret = resource->Init();
+    if (ret != ACLLITE_OK) {
+        m_logger.log("loadFromOM: ACL init failed, error: " +
+                     std::to_string(ret));
+        return ACLModel();
     }
 
     std::ifstream file(omPath, std::ios::binary);
@@ -51,8 +48,8 @@ ACLModel ACLModelBuilder::loadFromOM(const std::string& omPath) {
         return ACLModel();
     }
 
-    auto acliteModel = std::make_shared<AclLiteModel>(omPath);
-    AclLiteError ret = acliteModel->Init();
+    auto acliteModel = std::make_unique<AclLiteModel>(omPath);
+    ret = acliteModel->Init();
     if (ret != ACLLITE_OK) {
         m_logger.log("AclLiteModel::Init failed for " + omPath +
                      " error: " + std::to_string(ret));
@@ -60,7 +57,7 @@ ACLModel ACLModelBuilder::loadFromOM(const std::string& omPath) {
     }
 
     m_logger.log("Model loaded from " + omPath);
-    return {acliteModel, m_resource};
+    return {std::move(acliteModel), std::move(resource)};
 }
 
 ACLModel ACLModelBuilder::buildFromONNX(const std::string& onnxPath,

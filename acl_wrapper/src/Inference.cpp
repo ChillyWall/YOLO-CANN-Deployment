@@ -10,7 +10,7 @@
 // ---------------------------------------------------------------------------
 // ACLInference
 // ---------------------------------------------------------------------------
-ACLInference::ACLInference(const ACLModel& m) : model(m) {
+ACLInference::ACLInference(ACLModel&& m) : model(std::move(m)) {
     if (!model.valid()) {
         throw std::runtime_error("ACLInference: invalid model");
     }
@@ -18,33 +18,14 @@ ACLInference::ACLInference(const ACLModel& m) : model(m) {
 
 ACLInference::~ACLInference() = default;
 
-bool ACLInference::set_tensor_address(const char* name, void* devPtr) {
-    if (prepared) {
-        return false;
-    }
-
+bool ACLInference::set_tensor_address(const char* name, void* devPtr, size_t size) {
     // convention: first binding is the model input, subsequent are outputs
     bool isInput = bindings.empty();
-    size_t tensorSize = 0;
-
-    if (isInput) {
-        tensorSize = model.acliteModel->GetModelInputSize(0);
-    }
-
-    bindings.push_back({name, devPtr, tensorSize, isInput});
-    return true;
-}
-
-bool ACLInference::prepare() {
-    prepared = true;
+    bindings.push_back({name, devPtr, size, isInput});
     return true;
 }
 
 bool ACLInference::infer(ACLInferConfigFun configFun) {
-    if (!prepared) {
-        prepare();
-    }
-
     // Find input binding (first registered)
     void* hostInputPtr = nullptr;
     size_t inputSize = 0;

@@ -25,7 +25,7 @@ int main() {
     YoloV8nCANN yolo(onnxModelPath, omPath, logger, alwaysRebuild);
 
     Camera cam;
-    
+
     std::cout << fmt::format("Camera initialized with ID: {}", cam.get_camera_id())
               << std::endl;
 
@@ -40,7 +40,7 @@ int main() {
         cv::Mat visualized = yolo.visualize(frame, results);
 
         cv::imshow("YOLOv8n Detection Result", visualized);
-        if (cv::waitKey(1) == 27) { // Exit on 'ESC' key
+        if (cv::waitKey(30) == 27) { // Exit on 'ESC' key
             break;
         }
     }

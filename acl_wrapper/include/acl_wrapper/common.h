@@ -72,8 +72,21 @@ using KeepChannelMap = ChannelMapSpec<0, 1, 2>;
 // ACLModel — lightweight handle for a loaded model, backed by acllite
 // ---------------------------------------------------------------------------
 struct ACLModel {
-    std::shared_ptr<AclLiteModel> acliteModel;
-    std::shared_ptr<AclLiteResource> resource;
+    std::unique_ptr<AclLiteModel> acliteModel;
+    std::unique_ptr<AclLiteResource> resource;
+
+    ACLModel() = default;
+    ACLModel(std::unique_ptr<AclLiteModel>&& model, std::unique_ptr<AclLiteResource>&& res) : acliteModel(std::move(model)), resource(std::move(res)) {}
+    ACLModel(const ACLModel& rhs) = delete;
+    ACLModel(ACLModel&& rhs) = default;
+    ~ACLModel() {
+        if (acliteModel) {
+            acliteModel->DestroyResource();
+        }
+    }
+
+    ACLModel& operator=(const ACLModel& rhs) = delete;
+    ACLModel& operator=(ACLModel&& rhs) = default;
 
     bool valid() const { return acliteModel != nullptr; }
 };

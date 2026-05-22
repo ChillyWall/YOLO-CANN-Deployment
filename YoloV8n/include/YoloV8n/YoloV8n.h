@@ -47,7 +47,6 @@ private:
     std::string onnx_path;
     std::string om_path;
 
-    ACLModel model;
     std::unique_ptr<ACLInference> inference;
 
     float* input_buffer;

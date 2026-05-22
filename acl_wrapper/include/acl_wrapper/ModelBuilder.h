@@ -37,11 +37,9 @@ public:
                            ACLBuildConfigFun configFun = nullptr);
 
     /// Unload a previously loaded model.
-    void unload(ACLModel& model);
+    static void unload(ACLModel& model);
 
 private:
     ACLLogger& m_logger;
     int32_t m_deviceId;
-    std::shared_ptr<AclLiteResource> m_resource;
-    bool m_initialized = false;
 };

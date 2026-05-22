@@ -27,7 +27,7 @@ class ACLInference {
 public:
     ACLInference() = delete;
 
-    explicit ACLInference(const ACLModel& model);
+    explicit ACLInference(ACLModel&& model);
     ~ACLInference();
 
     ACLInference(const ACLInference&) = delete;
@@ -37,7 +37,7 @@ public:
 
     /// Register a host pointer for a named input or output tensor.
     /// Must be called for every tensor before prepare() or the first infer().
-    bool set_tensor_address(const char* name, void* devPtr);
+    bool set_tensor_address(const char* name, void* devPtr, size_t size);
 
     /// No-op in acllite backend (kept for API compatibility).
     bool prepare();
@@ -60,6 +60,4 @@ private:
         bool isInput = false;
     };
     std::vector<TensorBinding> bindings;
-
-    bool prepared = false;
 };

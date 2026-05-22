@@ -17,11 +17,12 @@ YoloV8nCANN::YoloV8nCANN(std::string onnx_path, std::string om_path,
       input_buffer(nullptr),
       output_buffer(nullptr) {
     ACLModelBuilder builder(logger);
+    ACLModel model;
     if (always_rebuild || !(model = builder.loadFromOM(om_path)).valid()) {
         model = builder.buildFromONNX(onnx_path, om_path);
     }
 
-    inference = std::make_unique<ACLInference>(model);
+    inference = std::make_unique<ACLInference>(std::move(model));
 
     set_tensor_addresses();
 
@@ -34,9 +35,6 @@ YoloV8nCANN::YoloV8nCANN(std::string onnx_path, std::string om_path,
 }
 
 YoloV8nCANN::~YoloV8nCANN() noexcept {
-    inference.reset();
-    model.acliteModel.reset();
-    model.resource.reset();
     free(input_buffer);
     free(output_buffer);
 }
